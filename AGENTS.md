@@ -35,6 +35,7 @@ No build step. No bundler. No framework. No TypeScript. Tests: `cd backend && np
 | Timezone | Always from the `config.timezone` row, never the host clock |
 | Language | `config.language` (`es` \| `en`), default `es` |
 | Hardware Python | `/opt/distiller-sdk/.venv/bin/python3`, `PYTHONPATH=/opt/distiller-sdk/src` |
+| E-ink GPIO | SDK hardcodes `/dev/gpiochip0`; on kernel 6.12.119+ that node comes from the udev rule `/etc/udev/rules.d/60-rp1-gpiochip0.rules` — see [troubleshooting](docs/agents/troubleshooting.md#display-not-initialized---call-initialize-first) |
 | Version control | Git repo (`origin` = github.com/nikolmedo/DailyTasks). **`main` is protected**: work on a branch, open a PR, the `test` CI check must pass, then merge. No direct pushes |
 | Protected ports (never kill) | 3000, 3005, 8080, 48081 — killing them ends the agent session |
 

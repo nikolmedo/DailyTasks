@@ -401,6 +401,23 @@ PYTHONPATH=/opt/distiller-sdk/src /opt/distiller-sdk/.venv/bin/python3 \
 </details>
 
 <details>
+<summary><b><code>Display not initialized</code> after a system update</b></summary>
+
+<br>
+
+A kernel update (6.12.119+) renumbered the GPIO chips, so `/dev/gpiochip0`, which the
+Distiller e-ink SDK hardcodes, no longer exists. Run the command below to see the
+underlying error, then follow the fix (a udev rule) in
+[`docs/agents/troubleshooting.md`](docs/agents/troubleshooting.md#display-not-initialized---call-initialize-first).
+
+```bash
+RUST_LOG=debug /opt/distiller-sdk/.venv/bin/python3 backend/render_display.py \
+  database/display_payload.json 2>&1 | grep ERROR
+```
+
+</details>
+
+<details>
 <summary><b>A calendar shows a sync error</b></summary>
 
 <br>
