@@ -29,6 +29,55 @@ Symptom → the check that actually discriminates, in order.
 5. Hardware push needs the SDK and the user in the `spi` group; the failure surfaces as a
    non-zero exit from `render_display.py` with the stderr tail in the server log.
 
+## `Display not initialized - call initialize() first`
+
+The Python SDK ignores a failed `display_init()` and marks itself initialized anyway, so a
+hardware init failure only surfaces later, on the first draw. Get the real cause from the
+Rust layer:
+
+```bash
+RUST_LOG=debug /opt/distiller-sdk/.venv/bin/python3 backend/render_display.py \
+  database/display_payload.json 2>&1 | grep ERROR
+```
+
+### `Failed to open GPIO chip /dev/gpiochip0: No such file or directory`
+
+Seen after `apt upgrade` installed kernel **6.12.119+rpt** (December 2026). The kernel
+renumbered the GPIO chips: the RP1 header controller (`pinctrl-rp1`, which drives the
+panel's DC/RST/BUSY pins) moved from `gpiochip0` to `gpiochip15`. Confirm with `gpiodetect`.
+
+The SDK hardcodes `/dev/gpiochip0` for `platform = cm5`; the `gpio_chip` key in
+`/opt/distiller-sdk/eink.conf` is **ignored**, so editing it does nothing. A symlink does
+not work either (`File is not character device`): the GPIO library requires a real
+character device.
+
+Fix (installed on the device): a udev rule that recreates `/dev/gpiochip0` as a real node
+with the RP1 chip's major/minor numbers. It follows the chip by its device-tree
+compatible string, not by number, and does nothing if a future kernel restores
+`gpiochip0`.
+
+```bash
+sudo tee /etc/udev/rules.d/60-rp1-gpiochip0.rules >/dev/null <<'EOF'
+# Kernel 6.12.119+ renumbered the RP1 GPIO chip (gpiochip0 -> gpiochip15). The Distiller
+# e-ink SDK hardcodes /dev/gpiochip0 and refuses symlinks, so recreate it as a real node.
+SUBSYSTEM=="gpio", KERNEL=="gpiochip*", ENV{OF_COMPATIBLE_0}=="raspberrypi,rp1-gpio", KERNEL!="gpiochip0", RUN+="/bin/sh -c 'rm -f /dev/gpiochip0; mknod -m 0660 /dev/gpiochip0 c $major $minor; chgrp gpio /dev/gpiochip0'"
+EOF
+sudo udevadm control --reload-rules
+sudo udevadm trigger --subsystem-match=gpio --action=add
+sudo udevadm settle
+ls -la /dev/gpiochip0   # expect: crw-rw---- root gpio 254, <minor of the RP1 chip>
+```
+
+Then restart the server. If it happens again:
+
+- `ls -la /dev/gpiochip0` is missing ⇒ the rule is gone (OS reinstall) or the
+  compatible string changed: check `udevadm info /dev/gpiochipN | grep OF_COMPATIBLE`
+  for the chip `gpiodetect` labels `pinctrl-rp1`, and adjust the rule.
+- It exists but the error persists ⇒ compare its major/minor with the RP1 chip's
+  (`ls -la /dev/gpiochip*`).
+- Once the Distiller SDK finds the chip on its own, delete the rule
+  (`sudo rm /etc/udev/rules.d/60-rp1-gpiochip0.rules`) and reboot.
+
 ## A calendar shows a sync error
 
 1. `GET /api/calendars` → `last_error` holds the exact message (also shown on hover in the panel).
